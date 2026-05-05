@@ -1,54 +1,64 @@
-"""API HTTP de predicciones BTC (regresión lineal, ARIMA, Random Forest)."""
+"""API HTTP BTC + MCP (Model Context Protocol → streamable HTTP en /api/mcp)."""
 
 from __future__ import annotations
 
-import math
 import os
-from functools import lru_cache
-from pathlib import Path
-from typing import Literal
 
-import pandas as pd
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field
 
-from utils.data import load_price_data
-from utils.models import MethodName, predict_arima, predict_linear_regression, predict_random_forest
+from api.mcp_server import streamable_http_starlette_app
+from api.predict_logic import (
+    API_VERSION,
+    PredictMethodAPI,
+    dataset_summary_payload,
+    methods_payload,
+    run_predict_payload,
+)
+from utils.models import MethodName
 
-API_VERSION = "v1"
-ROOT = Path(__file__).resolve().parent.parent
-
-PredictMethodAPI = Literal["linear", "arima", "random_forest"]
-
-METHOD_MAP: dict[PredictMethodAPI, MethodName] = {
-    "linear": "regresión_lineal",
-    "arima": "arima",
-    "random_forest": "random_forest",
-}
-
-
-@lru_cache(maxsize=1)
-def _load_df_once():
-    return load_price_data(ROOT)[0]
-
-
-def get_dataframe():
-    try:
-        return _load_df_once()
-    except FileNotFoundError as err:
-        raise HTTPException(status_code=503, detail=str(err)) from err
-
-
-def optional_api_key(
-    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
-) -> None:
-    expected = os.getenv("BTC_API_KEY", "").strip()
-    if expected and x_api_key != expected:
-        raise HTTPException(status_code=401, detail="Header X-API-Key incorrecto.")
+API_CONSOLE_HTML = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>BTC Analytics API</title>
+  <style>
+    body {{ font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1a1a1a; }}
+    a {{ color: #f7931a; }}
+    code {{ background: #f4f4f4; padding: 0.12em 0.4em; border-radius: 4px; font-size: 0.92em; }}
+    .cta {{ margin: 1.25rem 0; padding: 1rem 1.25rem; background: #fff8f0; border-radius: 8px; border: 1px solid #ffe0bf; }}
+  </style>
+</head>
+<body>
+  <h1>BTC Analytics — API</h1>
+  <p>Puedes probar los endpoints desde el mismo navegador (como Postman integrado): abre Swagger, elige una ruta, <strong>Try it out</strong>, completa el cuerpo o parámetros y <strong>Execute</strong>.</p>
+  <div class="cta">
+    <strong><a href="/api/{API_VERSION}/docs">→ Abrir Swagger UI (probar POST /predict, GET /methods…)</a></strong>
+  </div>
+  <ul>
+    <li><a href="/api/{API_VERSION}/docs">Swagger UI</a> — interactivo</li>
+    <li><a href="/api/{API_VERSION}/redoc">ReDoc</a> — solo lectura</li>
+    <li><a href="/api/{API_VERSION}/openapi.json">OpenAPI JSON</a></li>
+  </ul>
+  <p>Otros · <a href="/api/health"><code>/api/health</code></a> · MCP · <code>/api/mcp/</code></p>
+</body>
+</html>"""
 
 
 class PredictBody(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "method": "arima",
+                "train_days": 400,
+                "horizon": 7,
+            },
+        },
+    )
+
     method: PredictMethodAPI = Field(..., description="linear | arima | random_forest")
     train_days: int = Field(ge=60, le=3650, default=730)
     horizon: int = Field(ge=1, le=120, default=14)
@@ -73,8 +83,8 @@ class PredictResponse(BaseModel):
 
 app = FastAPI(
     title="BTC Analytics Prediction API",
-    description="Predicciones de cierre usando los mismos modelos que la app Streamlit.",
-    version="1.1.0",
+    description="REST público `/api/v1/*` · consola `/api/` · MCP en `/api/mcp/` · Prueba desde **Swagger**: Try it out + Execute.",
+    version="1.2.1",
     docs_url=f"/api/{API_VERSION}/docs",
     openapi_url=f"/api/{API_VERSION}/openapi.json",
     redoc_url=f"/api/{API_VERSION}/redoc",
@@ -92,83 +102,62 @@ app.add_middleware(
 )
 
 
+@app.get("/api", include_in_schema=False)
+def api_root_redirect():
+    return RedirectResponse(url="/api/", status_code=307)
+
+
+@app.get("/api/", response_class=HTMLResponse, include_in_schema=False)
+def api_console_index():
+    return HTMLResponse(API_CONSOLE_HTML)
+
+
 @app.get("/api/health")
 def health_public():
-    return {"status": "ok", "service": "btc-analytics"}
+    return {
+        "status": "ok",
+        "service": "btc-analytics",
+        "mcp": "/api/mcp/",
+        "docs": f"/api/{API_VERSION}/docs",
+        "console": "/api/",
+    }
 
 
 @app.get(f"/api/{API_VERSION}/health")
-def api_health(_: None = Depends(optional_api_key)):
-    df = get_dataframe()
-    return {
-        "status": "ok",
-        "dataset_rows": len(df),
-        "first_date": str(df["date"].iloc[0].date()),
-        "last_date": str(df["date"].iloc[-1].date()),
-    }
+def api_health():
+    return dataset_summary_payload()
 
 
 @app.get(f"/api/{API_VERSION}/methods")
-def methods(_: None = Depends(optional_api_key)):
-    return {
-        "methods": [
-            {
-                "id": "linear",
-                "description": "Regresión lineal sobre índice temporal en ventana.",
-            },
-            {"id": "arima", "description": "ARIMA sobre serie de cierres."},
-            {
-                "id": "random_forest",
-                "description": "Random Forest con rezagos y predicción recursiva.",
-            },
-        ]
-    }
+def methods():
+    return methods_payload()
 
 
-def _predict(body: PredictBody) -> PredictResponse:
-    df = get_dataframe()
-    if body.train_days > len(df):
-        raise HTTPException(400, "train_days mayor que datos disponibles.")
-
-    internal = METHOD_MAP[body.method]
-    try:
-        if internal == "regresión_lineal":
-            res = predict_linear_regression(df, body.train_days, body.horizon)
-        elif internal == "arima":
-            res = predict_arima(df, body.train_days, body.horizon)
-        else:
-            res = predict_random_forest(df, body.train_days, body.horizon)
-    except Exception as exc:
-        raise HTTPException(500, f"Error interno modelo: {exc}") from exc
-
-    hist_last = list(res.history_dates)[-1]
-
-    pts: list[ForecastPoint] = []
-    for d, v in zip(res.forecast_dates, res.forecast):
-        pts.append(
-            ForecastPoint(
-                date=str(pd.Timestamp(d).date()),
-                predicted_close_usd=float(v),
-            )
-        )
-
-    tr = float(res.train_rmse) if res.train_rmse is not None else None
-    if tr is not None and (math.isnan(tr) or math.isinf(tr)):
-        tr = None
-
+def _dict_to_predict_response(d: dict) -> PredictResponse:
     return PredictResponse(
-        api_version=API_VERSION,
-        source_method=body.method,
-        internal_method=internal,
-        train_days=body.train_days,
-        horizon=body.horizon,
-        dataset_rows_available=len(df),
-        train_rmse=tr,
-        last_train_date=str(pd.Timestamp(hist_last).date()),
-        forecast=pts,
+        api_version=d["api_version"],
+        source_method=d["source_method"],
+        internal_method=d["internal_method"],
+        train_days=d["train_days"],
+        horizon=d["horizon"],
+        dataset_rows_available=d["dataset_rows_available"],
+        train_rmse=d["train_rmse"],
+        last_train_date=d["last_train_date"],
+        forecast=[ForecastPoint(**x) for x in d["forecast"]],
     )
 
 
 @app.post(f"/api/{API_VERSION}/predict", response_model=PredictResponse)
-def predict_endpoint(body: PredictBody, _: None = Depends(optional_api_key)):
-    return _predict(body)
+def predict_endpoint(body: PredictBody):
+    try:
+        payload = run_predict_payload(body.method, body.train_days, body.horizon)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return _dict_to_predict_response(payload)
+
+
+app.mount("/api/mcp", streamable_http_starlette_app())

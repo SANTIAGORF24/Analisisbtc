@@ -62,7 +62,8 @@ st.markdown("""
 2. **📊 Dashboard** — KPIs, pestañas de análisis técnico y volumen (`matplotlib` / `seaborn`).
 3. **🔮 Predicciones** — Elige método (vista enfocada o comparar varios), parámetros visibles y gráficos mejorados.
 4. **📚 Información** — Contexto de los modelos.
-5. **🔌 API** — Documentación y ejemplos de la API de predicciones.
+5. **🔌 API** — Documentación REST y rutas públicas (`/api/…`).
+6. **🧩 MCP** — Model Context Protocol (streamable HTTP en `/api/mcp`) para clientes tipo Cursor.
 
 **Local (solo UI):** `streamlit run app.py`  
 **Local (API):** `python -m uvicorn api.main:app --reload --port 8000`  
