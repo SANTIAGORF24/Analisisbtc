@@ -47,13 +47,9 @@ Las mismas rutas están detrás del mismo dominio que el dashboard:
 
 
 st.warning(
-    "**Railway (502):** si en *Networking → Public* aparece algo como **8000 (uvicorn)**, ese **no** debe ser el puerto público. "
-    "El tráfico HTTP debe llegar solo a **nginx** en la variable **`PORT`** que Railway asigna al servicio (no a los puertos internos 18101/18102). "
-    "Edita el dominio → *Custom port* y usa **`PORT`** / la referencia a esa variable cuando el panel lo permita. "
-    "Detalle en **`deploy/RAILWAY.txt`**."
+    "**Railway:** el HTTP público va al **`PORT`** que Railway define solo (nginx lo usa). Si el dominio quedó configurado manualmente contra **uvicorn / 8000**, "
+    "borra y **genera otro dominio público** o quita el puerto manual para que use la detección correcta (`deploy/RAILWAY.txt`)."
 )
-
-
 
 st.info(
     "**Auth:** Si defines **`BTC_API_KEY`** en Railway, las rutas bajo **`/api/v1/*`** requieren cabecera **`X-API-Key`**. "
