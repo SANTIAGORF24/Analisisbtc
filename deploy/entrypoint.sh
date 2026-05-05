@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export INTERNAL_API_PORT="${INTERNAL_API_PORT:-8000}"
-export INTERNAL_STREAMLIT_PORT="${INTERNAL_STREAMLIT_PORT:-8501}"
+export INTERNAL_API_PORT="${INTERNAL_API_PORT:-18101}"
+export INTERNAL_STREAMLIT_PORT="${INTERNAL_STREAMLIT_PORT:-18102}"
 # Railway define PORT; debe ser donde escucha nginx (no uses 8000 en el dashboard).
 export PORT="${PORT:-8080}"
 

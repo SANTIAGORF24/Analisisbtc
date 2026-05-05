@@ -16,8 +16,10 @@ RUN chmod +x /deploy/entrypoint.sh
 
 COPY . .
 
+# Puertos INTERNOS sólo localhost (nginx hace proxy). Evitamos 8000/8501 para que Railway
+# no confunda "magic detect" uvicorn/streamlit como puerto público.
 ENV PYTHONUNBUFFERED=1 \
-    INTERNAL_API_PORT=8000 \
-    INTERNAL_STREAMLIT_PORT=8501
+    INTERNAL_API_PORT=18101 \
+    INTERNAL_STREAMLIT_PORT=18102
 
 CMD ["/deploy/entrypoint.sh"]

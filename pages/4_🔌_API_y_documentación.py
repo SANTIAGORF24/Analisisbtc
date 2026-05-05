@@ -1,4 +1,8 @@
-"""Documentación de la API REST de predicciones (mismos modelos que la app)."""
+"""Documentación de la API REST (mismos modelos que Streamlit).
+
+En Railway: el tráfico público llega solo a **nginx** en `$PORT`; la API está en `/api/*`.
+Puertos como 18101/18102 solo existen dentro del contenedor (`127.0.0.1`).
+"""
 
 import os
 
@@ -19,39 +23,53 @@ def _base_url() -> str:
         return ""
 
 
-ROOT = _base_url() or "(local) http://localhost:8501"
+ROOT = _base_url() or "(configura PUBLIC_BASE_URL o secrets)"
 
-st.markdown("### 🔌 API pública de predicciones")
+st.markdown("### API de predicciones")
 
 st.markdown(
     f"""
-Los mismos tres modelos (**lineal temporal**, **ARIMA**, **Random Forest con rezagos**) están expuestos vía HTTP.
-En **Railway** (Docker nginx) sirves **dashboard en `/`** y **API en `/api/`**.
+Las mismas rutas están detrás del mismo dominio que el dashboard:
 
-**Raíz efectiva configurada aquí:** `{ROOT}`  
+| Ruta | Qué devuelve |
+|------|----------------|
+| `GET /` | App Streamlit (UI) |
+| `GET /api/health` | Estado simple (sin clave API) |
+| `GET /api/v1/health` | Estado + rangos del dataset (**con clave** si existe `BTC_API_KEY`) |
+| `GET /api/v1/methods` | Lista de métodos `linear`, `arima`, `random_forest` |
+| `POST /api/v1/predict` | Body JSON → pronóstico día a día |
+| `GET /api/v1/docs` | Swagger (interactivo) |
+| `GET /api/v1/openapi.json` | Esquema OpenAPI |
 
-Si despliegas, define la variable **`PUBLIC_BASE_URL`** (y opcional **`BTC_API_KEY`**) para que los ejemplos de esta página coincidan con tu dominio.
+**Base URL recomendada (ejemplos abajo):** `{ROOT}`
 """
 )
 
 
+st.warning(
+    "**Railway (502):** si en *Networking → Public* aparece algo como **8000 (uvicorn)**, ese **no** debe ser el puerto público. "
+    "El tráfico HTTP debe llegar solo a **nginx** en la variable **`PORT`** que Railway asigna al servicio (no a los puertos internos 18101/18102). "
+    "Edita el dominio → *Custom port* y usa **`PORT`** / la referencia a esa variable cuando el panel lo permita. "
+    "Detalle en **`deploy/RAILWAY.txt`**."
+)
+
+
+
 st.info(
-    "**Autenticación opcional:** si defines `BTC_API_KEY` en el servidor (Railway Variables), todas las rutas "
-    "bajo `/api/v1/` exigen cabecera `X-API-Key`. Si está vacío, las rutas siguen públicas."
+    "**Auth:** Si defines **`BTC_API_KEY`** en Railway, las rutas bajo **`/api/v1/*`** requieren cabecera **`X-API-Key`**. "
+    "`GET /api/health` sigue siendo público."
 )
 
 tabs = st.tabs(["Health", "Métodos", "POST predict", "OpenAPI"])
 
 with tabs[0]:
     ex = ROOT if ROOT.startswith("http") else ""
-    cmd = (
-        f"curl -s {ex}/api/health\n"
-        f"curl -s {ex}/api/v1/health"
-        if ex
-        else "# En local con solo Streamlit ejecutándose esta URL no lleva FastAPI;\n"
-        "# usa Railway o `uvicorn api.main:app --port 8000` y pon PUBLIC_BASE_URL."
-    )
-    st.code(cmd, language="bash")
+    cmds = ""
+    if ex:
+        cmds = f"curl -s {ex}/api/health\ncurl -s {ex}/api/v1/health\n# Si BTC_API_KEY está activa:\n# curl -s -H 'X-API-Key: TU_CLAVE' {ex}/api/v1/health"
+    else:
+        cmds = "# Define PUBLIC_BASE_URL (Railway) o prueba nginx local con Docker.\n# Solo uvicorn sin nginx (desarrollo):\n# uvicorn api.main:app --host 127.0.0.1 --port 8000"
+    st.code(cmds.strip(), language="bash")
     st.caption("`GET /api/health` no requiere clave.")
 
 with tabs[1]:
@@ -92,4 +110,8 @@ with tabs[3]:
     st.markdown(f"- OpenAPI JSON: **{bu_sw}/api/v1/openapi.json**")
 
 st.markdown("---")
-st.caption("Desarrollo local API: desde la carpeta del proyecto · `python -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8000`")
+st.caption(
+    "Dev local rápido (sin Docker/nginx): desde la carpeta del proyecto ejecuta · "
+    "`python -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8000` · "
+    "las rutas serán iguales bajo http://127.0.0.1:8000"
+)

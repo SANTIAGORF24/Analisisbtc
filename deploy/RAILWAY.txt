@@ -1,16 +1,35 @@
-Railway — despliegue (resumen)
+Railway — despliegue y error 502
 ================================
 
-1) Sube el repo a GitHub y en Railway usa "Deploy from GitHub".
-2) El `Dockerfile` levanta: Streamlit + Uvicorn (solo en 127.0.0.1) y **nginx** como única cara pública escuchando en **`0.0.0.0:$PORT`**.
-3) **502 habitual:** en Networking → dominio público NO pongas puerto **8000** ni **8501**.
-   Railway inyecta la variable **`PORT`**; el hueco público debe apuntar a **ese mismo puerto** (en la UI suele ser "Use PORT variable" / `${PORT}` según docs actuales de Railway).
-   Si fuerzas puerto **8000**, llegas solo a uvicorn en localhost y suele responder **502** o error raro desde fuera del contenedor.
-4) Variables (Project → Variables):
-   - `PUBLIC_BASE_URL` = https://tu-app.up.railway.app (sin `/` final)
-   - `BTC_API_KEY` = opcional (si existe, rutas `/api/v1/*` piden cabecera `X-API-Key`)
-   - `CORS_ALLOW_ORIGINS` = `*` u orígenes concretos
-5) Mantén los datos (`BTCUSDT_1d.csv`, etc.) en el repo si quieres que la imagen los lleve montada en `/app`.
-6) Rutas típicas: `/` dashboard Streamlit · `/api/v1/docs` Swagger · `/api/health` estado.
+Puertos en este proyecto
+------------------------
+Dentro del contenedor sólo debe ser público **nginx** escuchando en **0.0.0.0:$PORT**.
+- **Uvicorn (API)** ↔ `127.0.0.1:18101` (interno).
+- **Streamlit** ↔ `127.0.0.1:18102` (interno).
 
-Ver documentación oficial de Networking de Railway docs.railway.app si cambias el panel.
+Si Railway muestra "**8000 (uvicorn)**" o cualquier puerto interno como destino público → **eso es incorrecto** y suele dar **502**.
+
+Pasos cuando veas el desplegable "Railway magic" con uvicorn/streamlit
+-----------------------------------------------------------------------
+1) En tu servicio abre **Settings → Networking → Public**.
+2) En el dominio (p. ej. `*.up.railway.app`) pulsa editar Puerto / **Custom**.
+3) **No** selecciones el puerto detectado tipo `18101`, `8501` ni algo ligado a "uvicorn".
+4) Haz que el tráfico vaya al **same port as `$PORT`** (Railway debe inyectar la variable **`PORT`** al contenedor; en algunas vistas puedes "**Reference**" esa variable como puerto público).
+
+Después haz **Redeploy** cuando subas estos cambios (puertos internos 18101/18102 ayudan a que el detector no elija uvicorn típico 8000).
+
+Variables útiles (Project → Variables)
+-------------------------------------
+- PUBLIC_BASE_URL = https://TU-DOMINIO.up.railway.app   (sin / final).
+- BTC_API_KEY = opcional (si existe, rutas `/api/v1/*` piden cabecera `X-API-Key`).
+- CORS_ALLOW_ORIGINS = * u orígenes separados por coma.
+
+URLs finales (misma base https://…)
+-----------------------------------
+- Dashboard: `/`
+- Swagger: `/api/v1/docs`
+- OpenAPI JSON: `/api/v1/openapi.json`
+- Health (sin auth): `/api/health`
+
+Healthcheck en Railway: `/api/health` (ver railway.json).
+
