@@ -1,13 +1,16 @@
 Railway — despliegue (resumen)
 ================================
 
-1) Sube el repo a GitHub y crea un proyecto en Railway con "Deploy from GitHub".
-2) Railway detecta `Dockerfile` y `railway.json`. No cambies el puerto: Railway inyecta `PORT` y nginx lo usa.
-3) Variables recomendadas (Project → Variables):
-   - PUBLIC_BASE_URL = https://tu-dominio-generado.up.railway.app   (sin barra final; para la página de docs en Streamlit)
-   - BTC_API_KEY = (opcional) si la pones, las rutas /api/v1/* exigen cabecera X-API-Key
-   - CORS_ALLOW_ORIGINS = *   o lista separada por comas de orígenes permitidos
-4) Incluye en el commit el CSV/Excel de datos (p. ej. BTCUSDT_1d.csv) o adjunta el archivo en el build; la API y Streamlit leen la carpeta /app.
-5) Tras el deploy: abre la URL pública → dashboard en `/` y Swagger en `/api/v1/docs`.
+1) Sube el repo a GitHub y en Railway usa "Deploy from GitHub".
+2) El `Dockerfile` levanta: Streamlit + Uvicorn (solo en 127.0.0.1) y **nginx** como única cara pública escuchando en **`0.0.0.0:$PORT`**.
+3) **502 habitual:** en Networking → dominio público NO pongas puerto **8000** ni **8501**.
+   Railway inyecta la variable **`PORT`**; el hueco público debe apuntar a **ese mismo puerto** (en la UI suele ser "Use PORT variable" / `${PORT}` según docs actuales de Railway).
+   Si fuerzas puerto **8000**, llegas solo a uvicorn en localhost y suele responder **502** o error raro desde fuera del contenedor.
+4) Variables (Project → Variables):
+   - `PUBLIC_BASE_URL` = https://tu-app.up.railway.app (sin `/` final)
+   - `BTC_API_KEY` = opcional (si existe, rutas `/api/v1/*` piden cabecera `X-API-Key`)
+   - `CORS_ALLOW_ORIGINS` = `*` u orígenes concretos
+5) Mantén los datos (`BTCUSDT_1d.csv`, etc.) en el repo si quieres que la imagen los lleve montada en `/app`.
+6) Rutas típicas: `/` dashboard Streamlit · `/api/v1/docs` Swagger · `/api/health` estado.
 
-No tengo acceso a tu cuenta de Railway; el despliegue lo finalizas tú desde el dashboard o con el MCP de Railway en Cursor si lo tienes conectado.
+Ver documentación oficial de Networking de Railway docs.railway.app si cambias el panel.
